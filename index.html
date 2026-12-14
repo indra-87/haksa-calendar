@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027학년도 학기 일정 계산기</title>
+<meta name="claude:search" content="초등학교 학사일정 중 학기 일정을 짜는 계산기입니다. 연간 수업일수와 학기별 일수를 고정하면 1학기 종료일, 여름방학, 2학기 시작일과 종료일이 자동 계산되고, 날짜를 바꾸면 수업일수가 다시 계산됩니다. 달력에서 평일을 눌러 재량휴업일을 넣고 빼며, 공휴일 목록과 월별 수업일수 표를 함께 보여 줍니다. 학사력, 수업일수 계산기, 학기 편성표와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0f1d42);--ink:light-dark(#101828,#eef1f8);--mute:light-dark(#5b6476,#9aa6c2);--line:light-dark(#dfe3ec,#233462);--band:#0b1f4b;--acc:#e0115f;--s1:light-dark(#d7e6ff,#1d3f86);--s1i:light-dark(#1d4fb3,#9cc0ff);--s2:light-dark(#ffd9e8,#6a1238);--s2i:light-dark(#b0094a,#ff9cc4);--hol:light-dark(#d62b2b,#ff7676);--holbg:light-dark(#ffe9e9,#4a1620);--disc:light-dark(#ffb020,#ffb020);--discbg:light-dark(#fff0cc,#4d3a08);--vac:light-dark(#eef1f6,#14224a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.scroll{overflow-x:auto}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:28px 0 26px}
+header h1{font-size:clamp(28px,4.4vw,44px);font-weight:700}
+header p{margin:6px 0 0;color:#c4cde4;max-width:70ch}
+.kpis{display:flex;flex-wrap:wrap;gap:12px 36px;margin:22px 0 18px;align-items:flex-end}
+.kpi b{display:block;font-size:clamp(40px,7vw,64px);line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi span{color:#c4cde4;font-size:14px}
+.kpi.big b{color:#fff}
+.kpi .ok{color:#7ee2a8}.kpi .bad{color:#ff8fb6}
+.tl{display:flex;height:54px;border-radius:10px;overflow:hidden;background:#13295f}
+.tl div{display:flex;flex-direction:column;justify-content:center;padding:0 8px;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden}
+.tl .t1{background:#4f8bff;color:#fff}.tl .t2{background:var(--acc);color:#fff}.tl .tv{background:#1d3470;color:#c4cde4}
+.tl small{opacity:.85}
+.tlx{display:flex;justify-content:space-between;font-size:13px;color:#9fb0d6;margin-top:6px}
+.warn{margin-top:12px;display:grid;gap:6px}
+.warn div{background:#3b0f2a;border-left:4px solid var(--acc);padding:6px 12px;border-radius:6px;font-size:14px;color:#ffd1e2}
+</style>
+<header>
+  <div class="wrap">
+    <h1>2027학년도 학기 일정 계산기</h1>
+    <p>연간 수업일수를 학기에 나눠 주면 날짜가 정해지고, 날짜를 옮기면 일수가 다시 계산됩니다. 수업일은 주말·공휴일·재량휴업일을 뺀 등교일입니다.</p>
+    <div class="kpis">
+      <div class="kpi big"><b id="kTot"></b><span id="kTotL"></span></div>
+      <div class="kpi"><b id="k1"></b><span>1학기 수업일</span></div>
+      <div class="kpi"><b id="k2"></b><span>2학기 수업일</span></div>
+      <div class="kpi"><b id="kD"></b><span>재량휴업일</span></div>
+    </div>
+    <div class="tl" id="tl"></div>
+    <div class="tlx"><span>2027. 3. 1.</span><span>2028. 2. 29.</span></div>
+    <div class="warn" id="warn"></div>
+  </div>
+</header>
+
+<style>
+main{padding:24px 0 48px}
+.grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h2{font-size:22px;margin-bottom:4px}
+.card .sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.lbl{font-size:14px;color:var(--mute)}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.step button{width:44px;height:44px;border:0;background:transparent;font-size:20px;line-height:1}
+.step button:hover{background:var(--line)}
+.step input{border:0;background:transparent;height:44px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}
+.step input[type=number]{width:64px;font-weight:700;-moz-appearance:textfield}
+.step input[type=date]{width:150px}
+.step input::-webkit-inner-spin-button{-webkit-appearance:none}
+.step.off{opacity:.55}.step.off button{pointer-events:none}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:15px;cursor:pointer;min-height:44px}
+.sw input{width:20px;height:20px;accent-color:var(--acc)}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:14px;min-height:40px}
+.chip:hover{border-color:var(--acc)}
+.seg{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px 16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.seg:last-child{border-bottom:0}
+.seg h3{font-size:18px;display:flex;align-items:center;gap:8px}
+.seg h3 i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.seg .note{font-size:13px;color:var(--mute);margin-top:4px;font-weight:400}
+.fields{display:flex;flex-wrap:wrap;gap:12px 18px}
+.f{display:grid;gap:4px}
+.fixed{font-weight:600;height:44px;display:flex;align-items:center}
+.auto{height:44px;display:flex;align-items:center;font-variant-numeric:tabular-nums}
+.pin{font-size:12px;border-radius:6px;padding:1px 6px;background:var(--acc);color:#fff;margin-left:6px;vertical-align:1px}
+@media(max-width:600px){.seg{grid-template-columns:minmax(0,1fr)}.step input[type=date]{width:136px}}
+</style>
+<main class="wrap">
+<div class="grid">
+  <section class="card" id="plan">
+    <h2>학기 편성</h2>
+    <p class="sub">일수를 바꾸면 종료일이, 종료일을 바꾸면 일수가 따라 움직입니다. <span class="pin">고정</span> 표시가 붙은 값이 기준이 되어, 재량휴업일을 넣고 빼도 그대로 유지됩니다.</p>
+    <div class="top">
+      <div class="f"><span class="lbl">연간 목표 수업일수</span>
+        <div class="step"><button data-a="tgt" data-d="-1" aria-label="목표 일수 줄이기">−</button><input type="number" id="tgt" aria-label="연간 목표 수업일수"><button data-a="tgt" data-d="1" aria-label="목표 일수 늘리기">+</button></div></div>
+      <label class="sw"><input type="checkbox" id="lock"> 연간 일수 고정<br>(2학기 = 목표 − 1학기)</label>
+    </div>
+    <div class="top" style="border-bottom:0;margin:0;padding:10px 0 0">
+      <span class="lbl">빠른 배분</span>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div id="segs"></div>
+  </section>
+
+  <aside style="display:grid;gap:20px">
+    <section class="card" id="discCard">
+      <h2>재량휴업일</h2>
+      <p class="sub">아래 달력에서 평일을 누르면 바로 지정·해제됩니다. 날짜를 직접 넣어도 됩니다.</p>
+      <form id="discForm" class="fields" style="align-items:end;margin-bottom:12px">
+        <div class="f"><span class="lbl">날짜</span><div class="step"><input type="date" id="dDate" required min="2027-03-01" max="2028-02-29" aria-label="재량휴업일 날짜"></div></div>
+        <div class="f" style="flex:1 1 140px"><span class="lbl">이름</span><div class="step" style="display:flex"><input id="dName" value="재량휴업일" style="text-align:left;padding:0 12px;width:100%" aria-label="재량휴업일 이름"></div></div>
+        <button class="chip" style="min-height:44px;background:var(--acc);color:#fff;border-color:var(--acc)">추가</button>
+      </form>
+      <div id="discList"></div>
+    </section>
+    <section class="card" id="holCard">
+      <h2>공휴일</h2>
+      <p class="sub">2027학년도 공휴일 <span id="holN"></span>개가 들어 있습니다. 선거일 등이 생기면 추가하세요.</p>
+      <form id="holForm" class="fields" style="align-items:end;margin-bottom:12px">
+        <div class="f"><span class="lbl">날짜</span><div class="step"><input type="date" id="hDate" required min="2027-03-01" max="2028-02-29" aria-label="공휴일 날짜"></div></div>
+        <div class="f" style="flex:1 1 140px"><span class="lbl">이름</span><div class="step" style="display:flex"><input id="hName" placeholder="예: 임시공휴일" required style="text-align:left;padding:0 12px;width:100%" aria-label="공휴일 이름"></div></div>
+        <button class="chip" style="min-height:44px">추가</button>
+      </form>
+      <details><summary style="cursor:pointer;min-height:32px">목록 보기 · 수정</summary><div id="holList" style="margin-top:8px"></div>
+      <button class="chip" id="holReset" type="button" style="margin-top:10px">처음 공휴일 목록으로 되돌리기</button></details>
+    </section>
+  </aside>
+</div>
+</main>
+
+<style>
+.list{display:grid;gap:6px}
+.row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;border-radius:8px;background:var(--bg);font-size:15px}
+.row .d{font-variant-numeric:tabular-nums;width:9.5em;flex:none}
+.row .n{flex:1}
+.row input{border:0;background:transparent;width:100%;padding:4px 0}
+.row button{border:0;background:transparent;width:40px;height:40px;border-radius:8px;color:var(--mute);font-size:18px}
+.row button:hover{background:var(--line);color:var(--hol)}
+.row .tag{font-size:12px;color:var(--mute)}
+.empty{color:var(--mute);font-size:14px;padding:8px 0}
+</style>
+
+<style>
+#calSec{padding:0 0 32px}
+.calHead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:14px}
+.calHead h2{font-size:28px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.saveRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.saveRow .chip{min-height:44px}
+#pv{position:fixed;inset:0;background:rgba(7,15,38,.82);display:none;z-index:9;padding:20px;overflow:auto}
+#pv.on{display:block}
+#pv div{max-width:1100px;margin:0 auto;background:var(--panel);border-radius:14px;padding:16px}
+#pv p{margin:0 0 10px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+#pv img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.mon{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.mon header{all:unset;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.mon h3{font-size:18px}
+.mon .c{font-size:13px;color:var(--mute)}
+.mon .c b{color:var(--ink);font-size:16px}
+.dw,.dg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.dw{font-size:12px;color:var(--mute)}
+.dw span:first-child{color:var(--hol)}.dw span:last-child{color:var(--s1i)}
+.dg button{border:0;height:34px;border-radius:6px;background:transparent;font-size:14px;font-variant-numeric:tabular-nums;position:relative;padding:0}
+.dg .s1{background:var(--s1)}.dg .s2{background:var(--s2)}
+.dg .vac{background:var(--vac);color:var(--mute)}
+.dg .we{color:var(--mute);cursor:default}.dg .sun{color:var(--hol)}
+.dg .hol{background:var(--holbg);color:var(--hol);font-weight:700;cursor:default}
+.dg .disc{background:var(--discbg);color:light-dark(#8a5a00,#ffd27a);font-weight:700;box-shadow:inset 0 0 0 2px var(--disc)}
+.dg .edge{box-shadow:inset 0 0 0 2px var(--ink);font-weight:700}
+.dg button.wd:hover{box-shadow:inset 0 0 0 2px var(--disc)}
+.evs{margin:8px 0 0;padding:0;list-style:none;font-size:12.5px;line-height:1.45;color:var(--mute)}
+.evs b{font-weight:600}
+.evs .h{color:var(--hol)}.evs .x{color:light-dark(#8a5a00,#ffd27a)}.evs .k{color:var(--ink)}
+</style>
+<section id="calSec" class="wrap">
+  <div class="calHead">
+    <div><h2>학사력</h2><p class="lbl" style="margin:4px 0 0">평일을 누르면 재량휴업일로 지정되고, 다시 누르면 해제됩니다.</p></div>
+    <div class="saveRow">
+      <button class="chip" id="svPng" type="button">이미지(PNG)로 저장</button>
+      <button class="chip" id="svPdf" type="button">PDF로 저장</button>
+      <span class="lbl" id="calMsg" aria-live="polite"></span>
+    </div>
+    <div class="legend" style="flex-basis:100%">
+      <span><i style="background:var(--s1)"></i>1학기 수업일</span>
+      <span><i style="background:var(--s2)"></i>2학기 수업일</span>
+      <span><i style="background:var(--vac)"></i>방학</span>
+      <span><i style="background:var(--holbg);box-shadow:inset 0 0 0 1px var(--hol)"></i>공휴일</span>
+      <span><i style="background:var(--discbg);box-shadow:inset 0 0 0 2px var(--disc)"></i>재량휴업일</span>
+      <span><i style="box-shadow:inset 0 0 0 2px var(--ink)"></i>학기 시작·종료</span>
+    </div>
+  </div>
+  <div class="months" id="months"></div>
+  <div id="pv" role="dialog" aria-label="학사력 이미지 미리보기"><div><p><span>이미지를 오른쪽 클릭(휴대폰은 길게 누르기)해서 저장하세요.</span><button class="chip" id="pvX" type="button">닫기</button></p><img id="pvImg" alt="2027학년도 학사력"></div></div>
+</section>
+
+<style>
+#monthSec{padding:0 0 56px}
+#monthSec h2{font-size:28px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-size:13px;color:var(--mute);font-weight:600;background:var(--bg)}
+tfoot td{font-weight:700;border-bottom:0}
+.bar{height:8px;border-radius:4px;display:inline-block;vertical-align:middle}
+.copyRow{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+.copyRow .msg{font-size:14px;color:var(--mute)}
+</style>
+<section id="monthSec" class="wrap">
+  <h2>월별 수업일수</h2>
+  <div class="scroll"><table id="mt"></table></div>
+  <div class="copyRow">
+    <button class="chip" id="cpHol">휴일 시트용 복사 (공휴일 + 재량휴업일)</button>
+    <button class="chip" id="cpSum">학기 일정 요약 복사</button>
+    <button class="chip" id="resetAll">전체 초기화</button>
+    <span class="msg" id="cpMsg" aria-live="polite"></span>
+  </div>
+  <textarea id="cpBox" style="position:absolute;left:-9999px" aria-hidden="true"></textarea>
+</section>
+
+<script>
+{
+const DAY=864e5;
+const p=s=>{const[a,b,c]=s.split('-').map(Number);return Math.round(Date.UTC(a,b-1,c)/DAY)};
+const f=n=>new Date(n*DAY).toISOString().slice(0,10);
+const wd=n=>new Date(n*DAY).getUTCDay();
+const W='일월화수목금토';
+const md=n=>{const d=new Date(n*DAY);return `${d.getUTCMonth()+1}월 ${d.getUTCDate()}일 (${W[d.getUTCDay()]})`};
+const ymd=n=>{const d=new Date(n*DAY);return `${d.getUTCFullYear()}. ${d.getUTCMonth()+1}. ${d.getUTCDate()}.(${W[d.getUTCDay()]})`};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const Y0=p('2027-03-01'),Y1=p('2028-02-29');
+const HOL0=[['2027-03-01','삼일절'],['2027-05-01','노동절'],['2027-05-03','대체휴일'],['2027-05-05','어린이날'],['2027-05-13','부처님 오신 날'],['2027-06-06','현충일'],['2027-07-17','제헌절'],['2027-07-19','대체휴일'],['2027-08-15','광복절'],['2027-08-16','대체휴일'],['2027-09-14','추석연휴'],['2027-09-15','추석연휴'],['2027-09-16','추석연휴'],['2027-10-03','개천절'],['2027-10-04','대체휴일'],['2027-10-09','한글날'],['2027-10-11','대체휴일'],['2027-12-25','성탄절'],['2027-12-27','대체휴일'],['2028-01-01','신정'],['2028-01-26','설연휴'],['2028-01-27','설연휴'],['2028-01-28','설연휴']];
+const DEF={tgt:190,lock:true,s1Days:96,s1End:null,s1Fix:'days',s2Start:'2027-08-20',s2Days:94,s2End:null,s2Fix:'days',hol:HOL0.map(x=>x.slice()),disc:[]};
+const KEY='haksa2027-v1';
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.hol)S=JSON.parse(JSON.stringify(DEF));
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let undoStack=[];
+
+let hmap,dmap;
+const maps=()=>{hmap=new Map(S.hol.map(([d,n])=>[p(d),n]));dmap=new Map(S.disc.map(([d,n])=>[p(d),n]))};
+const isSchool=n=>{const w=wd(n);return w>0&&w<6&&!hmap.has(n)&&!dmap.has(n)};
+const count=(a,b)=>{let c=0;for(let n=a;n<=b;n++)if(isSchool(n))c++;return c};
+const endFor=(a,k)=>{if(k<=0)return a;let c=0;for(let n=a;n<=Y1+120;n++){if(isSchool(n)&&++c===k)return n}return null};
+const nextSchool=(n,dir)=>{n+=dir;while(!isSchool(n)&&n>Y0-30&&n<Y1+120)n+=dir;return n};
+
+let C={};
+function calc(){
+  maps();
+  const s1s=Y0;
+  let s1e,s1d,s2s=p(S.s2Start),s2e,s2d;
+  if(S.s1Fix==='end'&&S.s1End){s1e=p(S.s1End);s1d=count(s1s,s1e)}
+  else{s1d=S.s1Days;s1e=endFor(s1s,s1d)}
+  if(S.lock){s2d=S.tgt-s1d;s2e=endFor(s2s,s2d)}
+  else if(S.s2Fix==='end'&&S.s2End){s2e=p(S.s2End);s2d=count(s2s,s2e)}
+  else{s2d=S.s2Days;s2e=endFor(s2s,s2d)}
+  S.s1Days=s1d;S.s1End=f(s1e);S.s2Days=s2d;if(s2e!=null)S.s2End=f(s2e);
+  C={s1s,s1e,s1d,s2s,s2e,s2d,fs:isSchool(s1s)?s1s:nextSchool(s1s,1)};
+}
+
+function stepper(id,val,type,label,off){
+  return `<div class="step${off?' off':''}"><button data-a="${id}" data-d="-1" aria-label="${label} 앞으로"${off?' disabled':''}>−</button><input type="${type}" id="${id}" value="${esc(val)}" aria-label="${label}"${type==='date'?' min="2027-03-01" max="2028-06-30"':''}${off?' disabled':''}><button data-a="${id}" data-d="1" aria-label="${label} 뒤로"${off?' disabled':''}>+</button></div>`;
+}
+const pin=on=>on?'<span class="pin">고정</span>':'';
+
+function renderPlan(){
+  const {s1s,s1e,s1d,s2s,s2e,s2d}=C;
+  const vS=s1e+1,vE=s2s-1,vLen=vE-vS+1;
+  const wS=s2e!=null?s2e+1:null;
+  const lock=S.lock;
+  document.getElementById('tgt').value=S.tgt;
+  document.getElementById('lock').checked=lock;
+  document.getElementById('segs').innerHTML=`
+  <div class="seg"><h3><i style="background:#4f8bff"></i>1학기</h3><div class="fields">
+    <div class="f"><span class="lbl">시작일</span><div class="fixed">${ymd(s1s)} 고정</div></div>
+    <div class="f"><span class="lbl">수업일수${pin(S.s1Fix!=='end')}</span>${stepper('s1Days',s1d,'number','1학기 수업일수')}</div>
+    <div class="f"><span class="lbl">종료일${pin(S.s1Fix==='end')}</span>${stepper('s1End',f(s1e),'date','1학기 종료일')}</div>
+  </div></div>
+  <div class="seg"><h3><i style="background:var(--vac);box-shadow:inset 0 0 0 1px var(--line)"></i>여름방학</h3><div class="fields">
+    <div class="f"><span class="lbl">시작일</span><div class="auto">${ymd(vS)}</div></div>
+    <div class="f"><span class="lbl">종료일</span><div class="auto">${vLen>0?ymd(vE):'—'}</div></div>
+    <div class="f"><span class="lbl">기간 (달력 일수)</span>${stepper('vLen',vLen,'number','여름방학 기간')}</div>
+  </div><div class="note" style="grid-column:2">약 ${(vLen/7).toFixed(1)}주 · 방학 기간을 바꾸면 2학기 시작일이 움직입니다.</div></div>
+  <div class="seg"><h3><i style="background:var(--acc)"></i>2학기</h3><div class="fields">
+    <div class="f"><span class="lbl">시작일${pin(true)}</span>${stepper('s2Start',f(s2s),'date','2학기 시작일')}</div>
+    <div class="f"><span class="lbl">수업일수${pin(!lock&&S.s2Fix!=='end')}${lock?' <span class="lbl">(자동)</span>':''}</span>${stepper('s2Days',s2d,'number','2학기 수업일수',lock)}</div>
+    <div class="f"><span class="lbl">종료일${pin(!lock&&S.s2Fix==='end')}${lock?' <span class="lbl">(자동)</span>':''}</span>${stepper('s2End',s2e!=null?f(s2e):'','date','2학기 종료일',lock)}</div>
+  </div>${lock?'<div class="note" style="grid-column:2">연간 일수 고정이 켜져 있어 2학기 일수와 종료일이 자동으로 계산됩니다. 끄면 직접 바꿀 수 있습니다.</div>':''}</div>
+  <div class="seg"><h3><i style="background:var(--vac);box-shadow:inset 0 0 0 1px var(--line)"></i>겨울방학</h3><div class="fields">
+    <div class="f"><span class="lbl">시작일</span><div class="auto">${wS!=null?ymd(wS):'—'}</div></div>
+    <div class="f"><span class="lbl">학년도 끝</span><div class="auto">${ymd(Y1)}</div></div>
+    <div class="f"><span class="lbl">기간</span><div class="auto">${wS!=null&&wS<=Y1?(Y1-wS+1)+'일':'—'}</div></div>
+  </div></div>`;
+}
+
+function renderTop(){
+  const {s1s,s1e,s1d,s2s,s2e,s2d}=C;
+  const tot=s1d+s2d,diff=tot-S.tgt;
+  document.getElementById('kTot').textContent=tot;
+  document.getElementById('kTotL').innerHTML=`연간 수업일 · 목표 ${S.tgt}일 <span class="${diff>=0?'ok':'bad'}">${diff===0?'일치':(diff>0?'+':'')+diff+'일'}</span>`;
+  document.getElementById('k1').textContent=s1d;
+  document.getElementById('k2').textContent=s2d;
+  document.getElementById('kD').textContent=S.disc.length;
+  const span=Y1-Y0+1,w=(a,b)=>Math.max(0,(Math.min(b,Y1)-Math.max(a,Y0)+1)/span*100);
+  const e2=s2e??Y1;
+  const segs=[['t1',s1s,s1e,'1학기',`~${md(s1e).replace(/ \(.\)/,'')}`],['tv',s1e+1,s2s-1,'여름방학',`${s2s-s1e-1}일`],['t2',s2s,e2,'2학기',`~${md(e2).replace(/ \(.\)/,'')}`],['tv',e2+1,Y1,'겨울방학','']];
+  document.getElementById('tl').innerHTML=segs.filter(s=>w(s[1],s[2])>0).map(([c,a,b,l,s])=>`<div class="${c}" style="width:${w(a,b)}%" title="${l} ${ymd(Math.max(a,Y0))} ~ ${ymd(Math.min(b,Y1))}">${l}<small>${s}</small></div>`).join('');
+  const ws=[];
+  if(tot<S.tgt)ws.push(`연간 수업일수가 목표보다 ${S.tgt-tot}일 부족합니다.`);
+  if(s2s<=s1e)ws.push('2학기 시작일이 1학기 종료일보다 앞서거나 같습니다.');
+  else if(!isSchool(s2s))ws.push(`2학기 시작일(${ymd(s2s)})이 주말이나 휴일입니다.`);
+  if(s2e==null||s2e>Y1)ws.push('2학기가 2028년 2월 29일(학년도 끝)을 넘어갑니다.');
+  if(s2d<=0)ws.push('2학기 수업일수가 0일 이하입니다.');
+  document.getElementById('warn').innerHTML=ws.map(x=>`<div>${esc(x)}</div>`).join('');
+}
+
+function renderCal(){
+  const {s1s,s1e,s2s,s2e}=C,e2=s2e??Y1;
+  let html='';
+  for(let m=0;m<12;m++){
+    const y=2027+(m>=10?1:0),mo=(m+2)%12+1;
+    const first=Math.round(Date.UTC(y,mo-1,1)/DAY),last=Math.round(Date.UTC(y,mo,0)/DAY);
+    let cells='';for(let i=0;i<wd(first);i++)cells+='<span></span>';
+    let c1=0,c2=0;const evs=[];
+    for(let n=first;n<=last;n++){
+      const w=wd(n),day=n-first+1,inS1=n>=s1s&&n<=s1e,inS2=n>=s2s&&n<=e2;
+      let cls=[],t=md(n);
+      if(hmap.has(n)){cls.push('hol');t+=' '+hmap.get(n);evs.push(`<span class="h">${day} ${esc(hmap.get(n))}</span>`)}
+      else if(w===0||w===6){cls.push('we');if(w===0)cls.push('sun')}
+      else if(dmap.has(n)){cls.push('disc','wd');t+=' '+dmap.get(n)+' (누르면 해제)';evs.push(`<span class="x">${day} ${esc(dmap.get(n))}</span>`)}
+      else{cls.push('wd');t+=' (누르면 재량휴업일 지정)';
+        if(inS1){cls.push('s1');c1++}else if(inS2){cls.push('s2');c2++}else cls.push('vac')}
+      if(!cls.includes('hol')&&!cls.includes('we')&&!inS1&&!inS2&&!cls.includes('vac'))cls.push('vac');
+      if(n===s1e)evs.push(`<span class="k"><b>${day} 1학기 종료</b></span>`);
+      if(n===s2s)evs.push(`<span class="k"><b>${day} 2학기 시작</b></span>`);
+      if(n===e2&&s2e!=null)evs.push(`<span class="k"><b>${day} 2학기 종료</b></span>`);
+      if(n===s1e||n===s2s||(n===e2&&s2e!=null)||n===C.fs)cls.push('edge');
+      if(n===C.fs)evs.push(`<span class="k"><b>${day} 1학기 시작</b></span>`);
+      cells+=`<button class="${cls.join(' ')}" data-n="${n}" title="${esc(t)}" aria-label="${esc(t)}">${day}</button>`;
+    }
+    html+=`<div class="mon"><header><h3>${mo}월${mo===3||mo===1?` <span class="lbl" style="font-size:13px">${y}</span>`:''}</h3><span class="c">수업 <b>${c1+c2}</b>일</span></header>
+    <div class="dw">${[...W].map(x=>`<span>${x}</span>`).join('')}</div><div class="dg">${cells}</div>
+    ${evs.length?`<p class="evs">${evs.join(' · ')}</p>`:''}</div>`;
+  }
+  document.getElementById('months').innerHTML=html;
+}
+
+function renderMonths(){
+  const {s1s,s1e,s2s,s2e}=C,e2=s2e??Y1;let rows='',T=[0,0,0,0,0];
+  for(let m=0;m<12;m++){
+    const y=2027+(m>=10?1:0),mo=(m+2)%12+1;
+    const a=Math.round(Date.UTC(y,mo-1,1)/DAY),b=Math.round(Date.UTC(y,mo,0)/DAY);
+    let c1=0,c2=0,h=0,d=0;
+    for(let n=a;n<=b;n++){const w=wd(n);if(w>0&&w<6){if(hmap.has(n))h++;else if(dmap.has(n))d++}
+      if(isSchool(n)){if(n>=s1s&&n<=s1e)c1++;else if(n>=s2s&&n<=e2)c2++}}
+    T[0]+=c1;T[1]+=c2;T[2]+=h;T[3]+=d;
+    rows+=`<tr><td>${y}. ${mo}월</td><td>${c1||''}</td><td>${c2||''}</td><td><b>${c1+c2}</b></td><td style="text-align:left;width:30%"><span class="bar" style="width:${c1*4}px;background:#4f8bff"></span><span class="bar" style="width:${c2*4}px;background:var(--acc)"></span></td><td>${h||''}</td><td>${d||''}</td></tr>`;
+  }
+  document.getElementById('mt').innerHTML=`<thead><tr><th>월</th><th>1학기</th><th>2학기</th><th>수업일</th><th></th><th>평일 공휴일</th><th>재량휴업</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>합계</td><td>${T[0]}</td><td>${T[1]}</td><td>${T[0]+T[1]}</td><td></td><td>${T[2]}</td><td>${T[3]}</td></tr></tfoot>`;
+}
+
+function renderLists(){
+  const ds=[...S.disc].sort((a,b)=>a[0]<b[0]?-1:1);
+  const {s1s,s1e,s2s,s2e}=C,e2=s2e??Y1;
+  document.getElementById('discList').innerHTML=ds.length?`<div class="list">${ds.map(([d,n])=>{const k=p(d),inSem=(k>=s1s&&k<=s1e)||(k>=s2s&&k<=e2);return `<div class="row"><span class="d">${ymd(k)}</span><span class="n"><input data-dn="${d}" value="${esc(n)}" aria-label="이름"></span>${inSem?'':'<span class="tag">방학 중</span>'}<button data-dx="${d}" aria-label="삭제">✕</button></div>`}).join('')}</div>`:'<p class="empty">아직 없습니다. 달력에서 평일을 눌러 보세요.</p>';
+  document.getElementById('holN').textContent=S.hol.length;
+  const hs=[...S.hol].sort((a,b)=>a[0]<b[0]?-1:1);
+  document.getElementById('holList').innerHTML=`<div class="list">${hs.map(([d,n])=>`<div class="row"><span class="d">${ymd(p(d))}</span><span class="n"><input data-hn="${d}" value="${esc(n)}" aria-label="이름"></span><button data-hx="${d}" aria-label="삭제">✕</button></div>`).join('')}</div>`;
+}
+
+function presets(){
+  const t=S.tgt,a=Math.ceil(t/2);
+  const opts=[[a+1,t-a-1],[a,t-a],[a-1,t-a+1]];
+  if(t===190)opts.unshift([96,94]);
+  const seen=new Set();
+  document.getElementById('presets').innerHTML=opts.filter(o=>{const k=o.join();if(seen.has(k))return false;seen.add(k);return true}).map(([x,y])=>`<button class="chip" data-p="${x},${y}">${x} · ${y}</button>`).join('');
+}
+
+function render(){calc();renderTop();renderPlan();renderCal();renderMonths();renderLists();presets();save()}
+const snap=()=>{undoStack.push(JSON.stringify(S));if(undoStack.length>50)undoStack.shift()};
+
+function setVal(id,v){
+  snap();
+  if(id==='tgt'){S.tgt=Math.max(1,Math.round(+v)||S.tgt)}
+  else if(id==='s1Days'){S.s1Days=Math.max(1,Math.round(+v)||1);S.s1Fix='days'}
+  else if(id==='s1End'){if(!v)return;S.s1End=v;S.s1Fix='end'}
+  else if(id==='s2Start'){if(!v)return;S.s2Start=v}
+  else if(id==='vLen'){const L=Math.max(0,Math.round(+v));S.s2Start=f(C.s1e+1+L)}
+  else if(id==='s2Days'){S.s2Days=Math.max(1,Math.round(+v)||1);S.s2Fix='days'}
+  else if(id==='s2End'){if(!v)return;S.s2End=v;S.s2Fix='end'}
+  render();
+}
+function nudge(id,d){
+  if(id==='tgt')return setVal(id,S.tgt+d);
+  if(id==='s1Days')return setVal(id,C.s1d+d);
+  if(id==='s2Days')return setVal(id,C.s2d+d);
+  if(id==='vLen')return setVal(id,C.s2s-C.s1e-1+d);
+  if(id==='s1End')return setVal(id,f(nextSchool(C.s1e,d)));
+  if(id==='s2End')return setVal(id,f(nextSchool(C.s2e??Y1,d)));
+  if(id==='s2Start')return setVal(id,f(nextSchool(C.s2s,d)));
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a){nudge(b.dataset.a,+b.dataset.d);const el=document.querySelector(`[data-a="${b.dataset.a}"][data-d="${b.dataset.d}"]`);el&&el.focus();return}
+  if(b.dataset.p){snap();const[x,y]=b.dataset.p.split(',').map(Number);S.s1Days=x;S.s1Fix='days';S.tgt=x+y;S.lock=true;render();return}
+  if(b.dataset.n){const n=+b.dataset.n,w=wd(n);if(w===0||w===6||hmap.has(n))return;snap();const d=f(n);
+    if(dmap.has(n))S.disc=S.disc.filter(x=>x[0]!==d);else S.disc.push([d,document.getElementById('dName').value.trim()||'재량휴업일']);
+    render();const el=document.querySelector(`[data-n="${n}"]`);el&&el.focus();return}
+  if(b.dataset.dx){snap();S.disc=S.disc.filter(x=>x[0]!==b.dataset.dx);render();return}
+  if(b.dataset.hx){snap();S.hol=S.hol.filter(x=>x[0]!==b.dataset.hx);render();return}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(['tgt','s1Days','s1End','s2Start','vLen','s2Days','s2End'].includes(t.id))return setVal(t.id,t.value);
+  if(t.id==='lock'){snap();S.lock=t.checked;if(!S.lock)S.s2Fix='days';render();return}
+  if(t.dataset.dn){const r=S.disc.find(x=>x[0]===t.dataset.dn);if(r){r[1]=t.value.trim()||'재량휴업일';render()}return}
+  if(t.dataset.hn){const r=S.hol.find(x=>x[0]===t.dataset.hn);if(r){r[1]=t.value.trim()||'공휴일';render()}return}
+});
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&undoStack.length){e.preventDefault();S=JSON.parse(undoStack.pop());render();msg('되돌렸습니다.')}
+});
+document.getElementById('discForm').addEventListener('submit',e=>{e.preventDefault();const d=document.getElementById('dDate').value;if(!d)return;const n=p(d);
+  if(hmap.has(n)){msg('이미 공휴일인 날입니다.');return}
+  snap();S.disc=S.disc.filter(x=>x[0]!==d);S.disc.push([d,document.getElementById('dName').value.trim()||'재량휴업일']);render();
+  if(wd(n)===0||wd(n)===6)msg('주말이라 수업일수에는 영향이 없습니다.')});
+document.getElementById('holForm').addEventListener('submit',e=>{e.preventDefault();const d=document.getElementById('hDate').value,nm=document.getElementById('hName').value.trim();if(!d||!nm)return;
+  snap();S.hol=S.hol.filter(x=>x[0]!==d);S.hol.push([d,nm]);S.disc=S.disc.filter(x=>x[0]!==d);document.getElementById('hName').value='';render()});
+document.getElementById('holReset').addEventListener('click',()=>{snap();S.hol=HOL0.map(x=>x.slice());render();msg('공휴일 목록을 처음 상태로 되돌렸습니다. Ctrl+Z로 취소할 수 있습니다.')});
+document.getElementById('resetAll').addEventListener('click',()=>{snap();S=JSON.parse(JSON.stringify(DEF));render();msg('초기화했습니다. Ctrl+Z로 되돌릴 수 있습니다.')});
+
+let mt;function msg(s){const m=document.getElementById('cpMsg');m.textContent=s;clearTimeout(mt);mt=setTimeout(()=>m.textContent='',4000)}
+async function copy(txt,ok){
+  try{await navigator.clipboard.writeText(txt);msg(ok)}catch(e){const b=document.getElementById('cpBox');b.value=txt;b.select();try{document.execCommand('copy');msg(ok)}catch(_){msg('복사가 막혀 있습니다.')}}
+}
+document.getElementById('cpHol').addEventListener('click',()=>{
+  const all=[...S.hol.map(x=>x.slice()),...S.disc.map(x=>x.slice())].sort((a,b)=>a[0]<b[0]?-1:1);
+  copy('날짜\t휴일명\n'+all.map(([d,n])=>d+'\t'+n).join('\n'),'복사했습니다. 엑셀 「휴일」 시트 A1에 붙여넣으세요.');
+});
+document.getElementById('cpSum').addEventListener('click',()=>{
+  const{s1s,s1e,s1d,s2s,s2e,s2d}=C;
+  const rows=[['구분','시작일','종료일','수업일수'],['1학기',f(s1s),f(s1e),s1d],['여름방학',f(s1e+1),f(s2s-1),''],['2학기',f(s2s),s2e!=null?f(s2e):'',s2d],['겨울방학',s2e!=null?f(s2e+1):'',f(Y1),''],['합계','','',s1d+s2d]];
+  copy(rows.map(r=>r.join('\t')).join('\n'),'복사했습니다. 엑셀에 붙여넣으면 표로 들어갑니다.');
+});
+render();
+
+/* ---- 학사력 이미지/PDF 저장 ---- */
+const FONT='"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif';
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function drawCal(){
+  const W=3508,H=2480,M=110,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const g=cv.getContext('2d');
+  const {s1s,s1e,s1d,s2s,s2e,s2d,fs}=C,e2=s2e??Y1;
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  g.fillStyle='#0b1f4b';g.fillRect(0,0,W,250);
+  g.fillStyle='#fff';g.font=`700 92px ${FONT}`;g.fillText('2027학년도 학사력',M,140);
+  g.fillStyle='#c4cde4';g.font=`400 44px ${FONT}`;
+  g.fillText(`1학기  ${ymd(s1s)} ~ ${ymd(s1e)}  ${s1d}일      2학기  ${ymd(s2s)} ~ ${s2e!=null?ymd(s2e):'—'}  ${s2d}일      연간 수업일수  ${s1d+s2d}일      재량휴업일  ${S.disc.length}일`,M,212);
+  const gap=50,top=300,cw=(W-2*M-gap*3)/4,rh=(H-top-150-gap*2)/3,ch=56,pad=26,cellW=(cw-2*pad)/7;
+  for(let m=0;m<12;m++){
+    const y0=2027+(m>=10?1:0),mo=(m+2)%12+1,x=M+(m%4)*(cw+gap),y=top+Math.floor(m/4)*(rh+gap);
+    const first=Math.round(Date.UTC(y0,mo-1,1)/DAY),last=Math.round(Date.UTC(y0,mo,0)/DAY);
+    rr(g,x,y,cw,rh,22);g.strokeStyle='#dfe3ec';g.lineWidth=3;g.stroke();
+    g.fillStyle='#101828';g.font=`700 52px ${FONT}`;g.textAlign='left';g.fillText(`${mo}월`,x+pad,y+70);
+    if(mo===3||mo===1){const mw=g.measureText(`${mo}월`).width;g.font=`400 30px ${FONT}`;g.fillStyle='#5b6476';g.fillText(String(y0),x+pad+mw+12,y+70)}
+    let cnt=0;for(let n=first;n<=last;n++)if(isSchool(n)&&((n>=s1s&&n<=s1e)||(n>=s2s&&n<=e2)))cnt++;
+    g.textAlign='right';g.font=`400 32px ${FONT}`;g.fillStyle='#5b6476';g.fillText(`수업 ${cnt}일`,x+cw-pad,y+68);
+    g.textAlign='center';g.font=`600 28px ${FONT}`;
+    [...W_].forEach((d,i)=>{g.fillStyle=i===0?'#d62b2b':i===6?'#1d4fb3':'#5b6476';g.fillText(d,x+pad+cellW*(i+.5),y+118)});
+    const evs=[];let row=0;
+    for(let n=first;n<=last;n++){
+      const w=wd(n),cx=x+pad+cellW*w,cy=y+136+row*(ch+4),inS1=n>=s1s&&n<=s1e,inS2=n>=s2s&&n<=e2,day=n-first+1;
+      let bg=null,fg='#101828',bold=false,ring=null;
+      if(hmap.has(n)){bg='#ffe9e9';fg='#d62b2b';bold=true;evs.push([`${day} ${hmap.get(n)}`,'#d62b2b'])}
+      else if(w===0||w===6){fg=w===0?'#d62b2b':'#8a93a6'}
+      else if(dmap.has(n)){bg='#fff0cc';fg='#8a5a00';bold=true;ring='#ffb020';evs.push([`${day} ${dmap.get(n)}`,'#8a5a00'])}
+      else if(inS1)bg='#d7e6ff';else if(inS2)bg='#ffd9e8';else{bg='#eef1f6';fg='#5b6476'}
+      const edge=n===fs||n===s1e||n===s2s||(n===e2&&s2e!=null);
+      if(n===fs)evs.push([`${day} 1학기 시작`,'#101828',1]);
+      if(n===s1e)evs.push([`${day} 1학기 종료`,'#101828',1]);
+      if(n===s2s)evs.push([`${day} 2학기 시작`,'#101828',1]);
+      if(n===e2&&s2e!=null)evs.push([`${day} 2학기 종료`,'#101828',1]);
+      if(edge)ring='#101828',bold=true;
+      if(bg){rr(g,cx+3,cy,cellW-6,ch,10);g.fillStyle=bg;g.fill()}
+      if(ring){rr(g,cx+5,cy+2,cellW-10,ch-4,9);g.strokeStyle=ring;g.lineWidth=4;g.stroke()}
+      g.fillStyle=fg;g.font=`${bold?700:400} 30px ${FONT}`;g.fillText(String(day),cx+cellW/2,cy+ch/2+11);
+      if(w===6)row++;
+    }
+    g.textAlign='left';
+    let ex=x+pad,ey=y+136+6*(ch+4)+36;const maxX=x+cw-pad,lh=38;let lines=1;
+    for(let i=0;i<evs.length&&lines<=3;i++){
+      const [t,c,b]=evs[i];g.font=`${b?700:400} 27px ${FONT}`;
+      const sep=i?'  ·  ':'',tw=g.measureText(sep+t).width;
+      if(ex+tw>maxX&&ex>x+pad){lines++;ex=x+pad;ey+=lh;if(lines>3)break;g.fillStyle=c;g.fillText(t,ex,ey);ex+=g.measureText(t).width;continue}
+      if(sep){g.fillStyle='#8a93a6';g.font=`400 27px ${FONT}`;g.fillText(sep,ex,ey);ex+=g.measureText(sep).width;g.font=`${b?700:400} 27px ${FONT}`}
+      g.fillStyle=c;g.fillText(t,ex,ey);ex+=g.measureText(t).width;
+    }
+  }
+  const lg=[['#d7e6ff',null,'1학기 수업일'],['#ffd9e8',null,'2학기 수업일'],['#eef1f6',null,'방학'],['#ffe9e9','#d62b2b','공휴일'],['#fff0cc','#ffb020','재량휴업일'],['#fff','#101828','학기 시작·종료']];
+  let lx=M;const ly=H-70;g.font=`400 30px ${FONT}`;g.textAlign='left';
+  lg.forEach(([b,r,t])=>{rr(g,lx,ly-30,40,40,8);g.fillStyle=b;g.fill();if(r){g.strokeStyle=r;g.lineWidth=4;g.stroke()}g.fillStyle='#5b6476';g.fillText(t,lx+54,ly);lx+=54+g.measureText(t).width+50});
+  g.textAlign='right';g.fillText('수업일 = 평일 − 공휴일 − 재량휴업일',W-M,ly);
+  return cv;
+}
+const W_='일월화수목금토';
+function pdfBlob(jpg,w,h){
+  const pw=841.89,ph=595.28,enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const push=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+  push(new Uint8Array([37,80,68,70,45,49,46,52,10,37,226,227,207,211,10]));
+  const obj=(i,s)=>{offs[i]=len;push(`${i} 0 obj\n${s}\nendobj\n`)};
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  offs[4]=len;push(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);push(jpg);push('\nendstream\nendobj\n');
+  const cs=`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+  obj(5,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  const xr=len;
+  push(`xref\n0 6\n0000000000 65535 f \n${[1,2,3,4,5].map(i=>String(offs[i]).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF\n`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+const toBlob=(cv,t,q)=>new Promise(r=>cv.toBlob(r,t,q));
+let dl=null;
+(async()=>{try{if(window.claude&&window.claude.use)dl=await window.claude.use('downloads')}catch(e){dl=null}})();
+function calMsg(s){const m=document.getElementById('calMsg');m.textContent=s;clearTimeout(calMsg.t);calMsg.t=setTimeout(()=>m.textContent='',5000)}
+function preview(cv){document.getElementById('pvImg').src=cv.toDataURL('image/png');document.getElementById('pv').classList.add('on');document.getElementById('pvX').focus()}
+async function saveCal(kind){
+  try{await document.fonts.ready}catch(e){}
+  const cv=drawCal();
+  const blob=kind==='pdf'?pdfBlob(new Uint8Array(await (await toBlob(cv,'image/jpeg',.92)).arrayBuffer()),cv.width,cv.height):await toBlob(cv,'image/png');
+  const name=`2027학년도 학사력.${kind}`;
+  if(dl){
+    try{await dl.save({filename:name,data:blob});calMsg(`${name} 저장했습니다.`);return}
+    catch(e){const c=e&&e.code;
+      if(c==='declined'){calMsg('저장을 취소했습니다.');return}
+      if(c==='rate_limited'){calMsg('저장 창이 이미 열려 있습니다. 잠시 후 다시 눌러 주세요.');return}
+      if(c==='host_unavailable'){calMsg('이 앱에서는 파일 저장이 안 됩니다. 브라우저나 컴퓨터에서 열어 주세요.')}
+    }
+  }
+  if(!window.claude){
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);calMsg(`${name} 내려받았습니다.`);return;
+  }
+  preview(cv);
+  if(kind==='pdf')calMsg('여기서는 PDF 파일 저장이 막혀 있어 이미지로 보여 드립니다.');
+}
+document.getElementById('svPng').addEventListener('click',()=>saveCal('png'));
+document.getElementById('svPdf').addEventListener('click',()=>saveCal('pdf'));
+document.getElementById('pvX').addEventListener('click',()=>document.getElementById('pv').classList.remove('on'));
+document.getElementById('pv').addEventListener('click',e=>{if(e.target.id==='pv')e.currentTarget.classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('pv').classList.remove('on')});
+
+}
+</script>
+</body>
+</html>
